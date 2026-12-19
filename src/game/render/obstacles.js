@@ -111,10 +111,15 @@ function drawBubbleHeader(ctx, body, speaker, accent, fatal) {
  */
 export function drawObstacle(ctx, engine, obstacle, view) {
   const { body, tail } = getObstacleBoxes(obstacle, view);
+  const labelText = obstacle.shortLabel || obstacle.quote;
   const layout = layoutBubble(
-    obstacle.quote,
+    labelText,
     obstacle.lane,
     obstacle.maxWidth ?? view.bubbleMaxW,
+    {
+      fontSize: BUBBLE.LABEL_FONT_SIZE,
+      lineHeight: BUBBLE.LABEL_LINE_HEIGHT,
+    },
   );
   const fatal =
     obstacle.isFatal && (engine.phase === 'dying' || engine.phase === 'gameover');
@@ -165,13 +170,13 @@ export function drawObstacle(ctx, engine, obstacle, view) {
   drawBubbleHeader(ctx, body, obstacle.speaker, accent, fatal);
   drawBubbleFooter(ctx, body, obstacle.lane, accent);
 
-  // Quote text, wrapped by the shared cache used at spawn time.
+  // Short, high-contrast label text, sized for fast reading mid-jump.
   const textTop = body.y + 4 + HEADER_H + HEADER_RULE;
   const textBottom = body.y + body.h - 4 - FOOTER_H;
   const blockH = layout.lines.length * layout.lineHeight;
   const firstCenterY = textTop + (textBottom - textTop - blockH) / 2 + layout.lineHeight / 2;
 
-  ctx.font = font(700, layout.fontSize);
+  ctx.font = font(800, layout.fontSize);
   ctx.fillStyle = inkColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

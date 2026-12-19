@@ -6,7 +6,7 @@ import {
   SPAWN,
   VIEW,
 } from './constants.js';
-import { GROUND_QUOTES, OVERHEAD_QUOTES, createShuffleBag } from './quotes.js';
+import { QUOTE_TIERS, createShuffleBag, quoteTierIndexAt } from './quotes.js';
 import { layoutBubble } from './bubbleLayout.js';
 import { ParticleSystem } from './particles.js';
 import { soundEngine as defaultSoundEngine } from './soundEngine.js';
@@ -218,10 +218,8 @@ export class GameEngine {
     this.particles.reset();
     this.nextId = 1;
 
-    this.bags = {
-      ground: createShuffleBag(GROUND_QUOTES, this.rng),
-      overhead: createShuffleBag(OVERHEAD_QUOTES, this.rng),
-    };
+    this.quoteTierIndex = 0;
+    this.bags = this._createQuoteBags(QUOTE_TIERS[0]);
 
     this.startDelay = SPAWN.START_DELAY;
     this.lastArrival = null;
@@ -235,6 +233,7 @@ export class GameEngine {
     this.fatalSpeaker = 'RELATIVE';
     this.fatalLane = null;
     this.gameOverEmitted = false;
+    this.chatter = null;
 
     this.hitstop = 0;
     this.accumulator = 0;
@@ -464,6 +463,7 @@ export class GameEngine {
 
   _maybeSpawn() {
     if (this.gameTime < this.startDelay) return;
+    this._syncQuoteTier();
 
     // A due pickup takes the next spawn slot (obstacles wait while it is pending).
     if (this.gameTime >= this.nextPickupAt) {
@@ -472,6 +472,21 @@ export class GameEngine {
     }
 
     this._trySpawnObstacle();
+  }
+
+  _createQuoteBags(tier) {
+    return {
+      ground: createShuffleBag(tier.ground, this.rng),
+      overhead: createShuffleBag(tier.overhead, this.rng),
+    };
+  }
+
+  /** Swap in the next quote deck as the party gets more invasive. */
+  _syncQuoteTier() {
+    const nextIndex = quoteTierIndexAt(this.gameTime);
+    if (nextIndex === this.quoteTierIndex) return;
+    this.quoteTierIndex = nextIndex;
+    this.bags = this._createQuoteBags(QUOTE_TIERS[nextIndex]);
   }
 
   _pickLane() {
@@ -515,7 +530,11 @@ export class GameEngine {
     const lane = this._pickLane();
     const bag = this.bags[lane];
     const quote = bag.peek();
-    const layout = layoutBubble(quote.text, lane, view.bubbleMaxW);
+    const shortLabel = quote.shortLabel || quote.text;
+    const layout = layoutBubble(shortLabel, lane, view.bubbleMaxW, {
+      fontSize: BUBBLE.LABEL_FONT_SIZE,
+      lineHeight: BUBBLE.LABEL_LINE_HEIGHT,
+    });
 
     const bodyW = layout.width;
     const bodyH =
@@ -535,6 +554,7 @@ export class GameEngine {
       lane,
       quoteId: quote.id,
       quote: quote.text,
+      shortLabel,
       speaker: quote.speaker,
       x,
       bodyW,
@@ -550,6 +570,15 @@ export class GameEngine {
     this.sameLaneRun = this.lastKind === 'obstacle' && lane === this.lastLane ? this.sameLaneRun + 1 : 1;
     this.lastLane = lane;
     this.lastKind = 'obstacle';
+
+    // Pin the full joke to the non-moving chatter bar so speed never hurts readability.
+    this.chatter = {
+      id: obstacle.id,
+      text: quote.text,
+      speaker: quote.speaker || 'RELATIVE',
+      startedAt: this.clock,
+      duration: GAME.CHATTER_DURATION,
+    };
     return true;
   }
 
@@ -689,6 +718,7 @@ export class GameEngine {
     this._startShake(GAME.SHAKE_HIT, GAME.SHAKE_HIT_TIME);
     this.bannerTime = 0;
     this.levelFlash = 0;
+    this.chatter = null;
 
     this.input?.setEnabled(false);
     this.sound?.play('hit');

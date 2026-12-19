@@ -17,6 +17,7 @@ import {
   submitScore,
 } from './services/leaderboardService.js';
 import { readString, writeString } from './services/storage.js';
+import { randomFunnyNickname } from './lib/funnyNames.js';
 
 const MUTED_KEY = 'dtr:muted:v1';
 const RESTART_ARM_MS = 250;
@@ -119,8 +120,11 @@ export default function App() {
 
     submittedRef.current = false;
     setSubmission(null);
+    const funnyName = randomFunnyNickname();
+    setNickname((current) => (String(current || '').trim() ? current : funnyName));
     setResult({
       ...rawResult,
+      defaultNickname: funnyName,
       isNewBest,
       previousBest: previous.bestScore,
       bestScore: nextBest.bestScore,

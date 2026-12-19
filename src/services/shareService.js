@@ -19,6 +19,7 @@ export function buildChallengeMessage({
   time = 0,
   rankTitle = 'Trapped in the Corner',
   smashCount = 0,
+  roast = '',
   fatalQuote = '',
   fatalSpeaker = 'RELATIVE',
   url = getShareUrl(),
@@ -31,6 +32,10 @@ export function buildChallengeMessage({
     `Rank: ${String(rankTitle).toUpperCase()}`,
     `Shield smashes: ${Math.max(0, Math.round(Number(smashCount) || 0))}`,
   ];
+
+  if (roast) {
+    lines.push(`Family verdict: ${roast}`);
+  }
 
   if (fatalQuote) {
     lines.push(`Cornered by ${speaker}'S QUESTION: "${fatalQuote}"`);

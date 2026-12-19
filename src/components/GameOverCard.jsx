@@ -13,6 +13,7 @@ import Input from './ui/input.jsx';
 import ScoreShareCard, { SCORECARD_WIDTH } from './ScoreShareCard.jsx';
 import { rankDescriptor } from '../game/physics.js';
 import { speakerQuestion } from '../game/quotes.js';
+import { getGameOverRoast } from '../game/roasts.js';
 import {
   displayNickname,
   formatScore,
@@ -123,7 +124,9 @@ export default function GameOverCard({
   const [manualCopy, setManualCopy] = useState(null);
 
   const submitted = Boolean(submission);
-  const shareNickname = displayNickname(submission?.entry?.name || nickname);
+  const shareNickname = displayNickname(
+    submission?.entry?.name || nickname || result.defaultNickname,
+  );
   const isNewBest = Boolean(result.isNewBest);
 
   useEffect(() => {
@@ -158,6 +161,7 @@ export default function GameOverCard({
       time: result.time,
       rankTitle: result.rankTitle,
       smashCount: result.smashCount,
+      roast: getGameOverRoast(result),
       fatalQuote: result.fatalQuote,
       fatalSpeaker: result.fatalSpeaker,
       url: getShareUrl(),
@@ -239,6 +243,12 @@ export default function GameOverCard({
             </p>
             <p className="mt-2 text-[11.5px] font-medium leading-relaxed opacity-80">
               {rankDescriptor(result.rankTitle)}
+            </p>
+            <p className="mt-2 border-l-[3px] border-crimson pl-2 text-[10.5px] font-bold leading-snug">
+              <span className="mr-1 font-extrabold uppercase tracking-[0.12em] text-crimson">
+                Family verdict:
+              </span>
+              {getGameOverRoast(result)}
             </p>
           </div>
 

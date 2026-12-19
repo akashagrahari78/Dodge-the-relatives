@@ -6,6 +6,7 @@ import {
   getPickupBoxes,
   getPlayerBoxes,
 } from '../physics.js';
+import { layoutFreeText } from '../bubbleLayout.js';
 import { INK, TAU, circle, fillStrokeRect, font, starPath } from './helpers.js';
 
 /* ------------------------------------------------------------------ */
@@ -79,7 +80,7 @@ function drawHazardStripes(ctx, x, y, w, h, color, phase) {
   ctx.restore();
 }
 
-function drawOvertimeBanner(ctx, engine, view) {
+function drawOvertimeBanner(ctx, engine, view, chatter = null) {
   if (engine.bannerTime <= 0) return;
 
   const total = 1.6;
@@ -91,7 +92,9 @@ function drawOvertimeBanner(ctx, engine, view) {
   const W = Math.min(view.W - 36, 372);
   const H = 86;
   const x = (view.W - W) / 2;
-  const baseY = Math.min(156, Math.max(74, view.H * 0.17));
+  const naturalY = Math.min(156, Math.max(74, view.H * 0.17));
+  // Keep the pinned chatter bar readable during the overtime entrance.
+  const baseY = chatter ? Math.max(naturalY, chatter.bottom + 10) : naturalY;
   const y = baseY - (1 - slide) * (H + baseY + 26);
 
   // Hard shadow.
@@ -134,7 +137,7 @@ function drawOvertimeBanner(ctx, engine, view) {
   ctx.stroke();
 }
 
-function drawLevelToast(ctx, engine, view) {
+function drawLevelToast(ctx, engine, view, chatter = null) {
   if (engine.bannerTime > 0.05) return;
   if (engine.levelFlash <= 0) return;
 
@@ -148,7 +151,8 @@ function drawLevelToast(ctx, engine, view) {
   const bw = textW + 28;
   const bh = 25;
   const x = (view.W - bw) / 2;
-  const y = 92 - rise;
+  const baseY = chatter ? chatter.bottom + 8 : 92;
+  const y = baseY - rise;
 
   ctx.fillStyle = INK;
   ctx.fillRect(x + 3, y + 3, bw, bh);
@@ -157,6 +161,142 @@ function drawLevelToast(ctx, engine, view) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, x + bw / 2, y + bh / 2 + 0.6);
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Pinned live relative chatter banner                                 */
+/* ------------------------------------------------------------------ */
+
+const CHATTER_FADE_IN = 0.12;
+const CHATTER_FADE_OUT = 0.22;
+const CHATTER_HEADER_H = 19;
+const CHATTER_PAD_X = 11;
+const CHATTER_PAD_Y = 7;
+const CHATTER_FONT_SIZE = 13.5;
+const CHATTER_LINE_HEIGHT = 17.5;
+const CHATTER_FALLBACK_HUD_BOTTOM = 86;
+
+let hudBottomCache = { bucket: -1, bottom: 0 };
+function getHudBottomCss(engine) {
+  const bucket = Math.floor((Number(engine.clock) || 0) * 2);
+  if (hudBottomCache.bucket === bucket && hudBottomCache.bottom > 0) {
+    return hudBottomCache.bottom;
+  }
+  let bottom = 0;
+  if (typeof document !== 'undefined') {
+    const hud = document.querySelector('.hud-safe');
+    if (hud) bottom = hud.getBoundingClientRect().bottom || 0;
+  }
+  hudBottomCache = {
+    bucket,
+    bottom: bottom > 0 ? bottom : CHATTER_FALLBACK_HUD_BOTTOM,
+  };
+  return hudBottomCache.bottom;
+}
+
+/**
+ * Geometry + text layout for the pinned "Live Relative Chatter" bar. It sits
+ * just below the HTML HUD (measured in CSS px, then converted into design
+ * units) and never scrolls with the world.
+ */
+function getChatterLayout(engine, view) {
+  const chatter = engine.chatter;
+  if (!chatter || engine.phase !== 'playing') return null;
+
+  const duration = Math.max(0.1, Number(chatter.duration) || GAME.CHATTER_DURATION);
+  const elapsed = engine.clock - chatter.startedAt;
+  if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= duration) return null;
+
+  const fadeIn = clamp(elapsed / CHATTER_FADE_IN, 0, 1);
+  const fadeOut = clamp((duration - elapsed) / CHATTER_FADE_OUT, 0, 1);
+  const alpha = Math.min(fadeIn, fadeOut);
+  if (alpha <= 0) return null;
+
+  const w = Math.max(160, Math.min(view.W - 24, 396));
+  const speaker = String(chatter.speaker || 'RELATIVE').toUpperCase();
+  const quoteLine = `${speaker} // "${chatter.text}"`;
+  const textLayout = layoutFreeText(quoteLine, w - CHATTER_PAD_X * 2, {
+    fontSize: CHATTER_FONT_SIZE,
+    lineHeight: CHATTER_LINE_HEIGHT,
+    maxLines: 3,
+    keyPrefix: 'chatter',
+  });
+  const bodyH = CHATTER_PAD_Y * 2 + textLayout.lineCount * textLayout.lineHeight;
+  const h = CHATTER_HEADER_H + bodyH;
+  const x = Math.round((view.W - w) / 2);
+  const hudUnits = Math.max(0.5, Number(view.u) || 1);
+  const y = Math.round(Math.max(60, (getHudBottomCss(engine) + 10) / hudUnits));
+
+  return {
+    x,
+    y,
+    w,
+    h,
+    bottom: y + h,
+    alpha,
+    headerH: CHATTER_HEADER_H,
+    padX: CHATTER_PAD_X,
+    padY: CHATTER_PAD_Y,
+    speaker,
+    quoteLine,
+    textLayout,
+  };
+}
+
+function drawChatterBanner(ctx, engine, view, chatter) {
+  if (!chatter) return;
+  const { x, y, w, h, headerH, alpha, padX, padY, textLayout } = chatter;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Hard offset shadow first, then the paper panel + chunky ink border.
+  ctx.fillStyle = INK;
+  ctx.fillRect(x + 4, y + 4, w, h);
+  fillStrokeRect(ctx, x, y, w, h, COLORS.paper, INK, 3);
+
+  // Ink header strip makes this read as UI chrome, never an obstacle bubble.
+  const headerTop = y + 2;
+  const headerInnerH = headerH - 2;
+  const cy = headerTop + headerInnerH / 2;
+  ctx.fillStyle = INK;
+  ctx.fillRect(x + 2, headerTop, w - 4, headerInnerH);
+
+  // Pulsing LIVE dot + title.
+  const pulse = 0.72 + 0.28 * Math.abs(Math.sin(engine.clock * 6));
+  circle(ctx, x + 13, cy, 2.4 + pulse * 1.2, COLORS.crimson);
+
+  ctx.fillStyle = COLORS.lime;
+  ctx.font = font(800, 8.5);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LIVE RELATIVE CHATTER', x + 21, cy + 0.4);
+
+  // Reminder that this is a pinned UI feed, not a duckable hazard.
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.8;
+  ctx.fillStyle = COLORS.paper;
+  ctx.font = font(800, 7.5);
+  ctx.textAlign = 'right';
+  ctx.fillText('FIXED FEED // NOT A HITBOX', x + w - 9, cy + 0.4);
+  ctx.restore();
+
+  // Full joke + speaker tag: `UNCLE // "Aage kya plan hai?"`.
+  ctx.font = font(800, textLayout.fontSize);
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const firstCenterY = y + headerH + padY + textLayout.lineHeight / 2;
+  for (let i = 0; i < textLayout.lines.length; i += 1) {
+    ctx.fillText(
+      textLayout.lines[i],
+      x + padX,
+      firstCenterY + i * textLayout.lineHeight,
+      w - padX * 2 + 2,
+    );
+  }
+
   ctx.restore();
 }
 
@@ -225,8 +365,10 @@ export function drawFloatingBonuses(ctx, engine, view) {
 export function drawScreenEffects(ctx, engine, view) {
   drawHitFlash(ctx, engine, view);
   drawFloatingBonuses(ctx, engine, view);
-  drawLevelToast(ctx, engine, view);
-  drawOvertimeBanner(ctx, engine, view);
+  const chatter = getChatterLayout(engine, view);
+  drawLevelToast(ctx, engine, view, chatter);
+  drawOvertimeBanner(ctx, engine, view, chatter);
+  drawChatterBanner(ctx, engine, view, chatter);
 }
 
 export function drawDebugOverlays(ctx, engine, view) {

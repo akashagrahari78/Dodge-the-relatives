@@ -27,6 +27,7 @@ export const GAME = Object.freeze({
 
   HITSTOP_DURATION: 0.15,
   HUD_INTERVAL: 0.08,
+  CHATTER_DURATION: 1.5,
 
   SHAKE_HIT: 10,
   SHAKE_HIT_TIME: 0.25,
@@ -72,6 +73,8 @@ export const BUBBLE = Object.freeze({
 
   TEXT_FONT_SIZE: 14,
   TEXT_LINE_HEIGHT: 18,
+  LABEL_FONT_SIZE: 17,
+  LABEL_LINE_HEIGHT: 20,
   PAD_X: 10,
   PAD_Y: 10,
   CHAR_ADVANCE_RATIO: 0.6,
