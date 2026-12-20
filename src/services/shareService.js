@@ -17,7 +17,7 @@ export function buildChallengeMessage({
   nickname = 'Anonymous Santa',
   score = 0,
   time = 0,
-  rankTitle = 'Trapped in the Corner',
+  rankTitle = 'Caught Early',
   smashCount = 0,
   roast = '',
   fatalQuote = '',
@@ -25,28 +25,29 @@ export function buildChallengeMessage({
   url = getShareUrl(),
 } = {}) {
   const speaker = String(fatalSpeaker || 'RELATIVE').toUpperCase();
+  const saves = Math.max(0, Math.round(Number(smashCount) || 0));
+  const headline = fatalQuote
+    ? `${nickname} survived ${formatSeconds(time)} in Survive the Relatives before getting caught by ${speaker}: "${fatalQuote}"`
+    : `${nickname} survived ${formatSeconds(time)} in Survive the Relatives!`;
   const lines = [
-    '🎄 DODGE THE RELATIVES — XMAS SURVIVAL REPORT',
+    '🎄 SURVIVE THE RELATIVES — XMAS RUN',
     '',
-    `${nickname} survived ${formatSeconds(time)} and scored ${formatScore(score)} pts.`,
-    `Rank: ${String(rankTitle).toUpperCase()}`,
-    `Shield smashes: ${Math.max(0, Math.round(Number(smashCount) || 0))}`,
+    headline,
+    `Score: ${formatScore(score)} points`,
+    `Title: ${String(rankTitle).toUpperCase()}`,
+    `Chai saves: ${saves}`,
   ];
 
   if (roast) {
-    lines.push(`Family verdict: ${roast}`);
-  }
-
-  if (fatalQuote) {
-    lines.push(`Cornered by ${speaker}'S QUESTION: "${fatalQuote}"`);
+    lines.push(`Family says: ${roast}`);
   }
 
   lines.push(
     '',
-    'Think you can dodge the relatives better? Beat my score:',
-    url || 'Dodge the Relatives',
+    'Can you reach the Rasgulla table? Beat my score:',
+    url || 'Survive the Relatives',
     '',
-    '— Dodge the Relatives // Xmas Edition 2026',
+    '— Survive the Relatives // Xmas Edition 2026',
   );
 
   return lines.join('\n');
@@ -55,7 +56,7 @@ export function buildChallengeMessage({
 export function scoreCardFilename({ score = 0, time = 0 } = {}) {
   const safeScore = Math.max(0, Math.round(Number(score) || 0));
   const safeTime = Math.max(0, Number(time) || 0).toFixed(1);
-  return `dodge-the-relatives_${safeScore}pts_${safeTime}s.png`;
+  return `survive-the-relatives_${safeScore}pts_${safeTime}s.png`;
 }
 
 /**
@@ -63,7 +64,7 @@ export function scoreCardFilename({ score = 0, time = 0 } = {}) {
  * Font embedding occasionally fails in locked-down browsers, so retry with
  * system fonts before surfacing the error to the player.
  */
-export async function downloadScoreCard(node, filename = 'dodge-the-relatives-scorecard.png') {
+export async function downloadScoreCard(node, filename = 'survive-the-relatives-scorecard.png') {
   if (!node) throw new Error('Scorecard is not ready yet.');
 
   const options = {

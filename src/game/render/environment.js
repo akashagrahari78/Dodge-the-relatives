@@ -657,10 +657,10 @@ function drawCakeTable(ctx, engine, view) {
   ctx.fillRect(-62 + 5, signY + 5, 124, 32);
   fillStrokeRect(ctx, -62, signY, 124, 32, COLORS.lime, INK, 4);
   ctx.fillStyle = INK;
-  ctx.font = font(700, 14);
+  ctx.font = font(700, 11);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('PLUM CAKE', 0, signY + 16.5);
+  ctx.fillText('RASGULLA & CAKE', 0, signY + 16.5);
 
   // Pointer notch from sign to cake.
   ctx.beginPath();

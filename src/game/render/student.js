@@ -423,7 +423,7 @@ function drawShieldBadge(ctx, engine, visual) {
   const ratio = clamp(engine.shield / GAME.SHIELD_DURATION, 0, 1);
 
   // Callout label above the student.
-  const label = 'URGENT RECRUITER CALL';
+  const label = 'FAKE PHONE CALL';
   ctx.font = font(800, 10);
   const textW = ctx.measureText(label).width;
   const bw = Math.max(142, textW + 20);

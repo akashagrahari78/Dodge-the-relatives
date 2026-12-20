@@ -12,7 +12,6 @@ import Button from './ui/button.jsx';
 import Input from './ui/input.jsx';
 import ScoreShareCard, { SCORECARD_WIDTH } from './ScoreShareCard.jsx';
 import { rankDescriptor } from '../game/physics.js';
-import { speakerQuestion } from '../game/quotes.js';
 import { getGameOverRoast } from '../game/roasts.js';
 import {
   displayNickname,
@@ -124,6 +123,7 @@ export default function GameOverCard({
   const [manualCopy, setManualCopy] = useState(null);
 
   const submitted = Boolean(submission);
+  const fatalSpeaker = String(result.fatalSpeaker || 'RELATIVE').toUpperCase();
   const shareNickname = displayNickname(
     submission?.entry?.name || nickname || result.defaultNickname,
   );
@@ -143,10 +143,10 @@ export default function GameOverCard({
     setBusy('download');
     try {
       await downloadScoreCard(exportRef.current, scoreCardFilename(result));
-      onToast?.('Scorecard downloaded — post it in the group chat.', 'success');
+      onToast?.('Scorecard downloaded — share it in your group chat.', 'success');
     } catch (error) {
       console.error('[ScoreShareCard] export failed', error);
-      onToast?.('Could not export the scorecard. Try once more.', 'error');
+      onToast?.('Could not download the scorecard. Try again.', 'error');
     } finally {
       setBusy(null);
     }
@@ -171,10 +171,10 @@ export default function GameOverCard({
 
     if (outcome.ok) {
       setManualCopy(null);
-      onToast?.('Challenge copied — paste it in the group chat.', 'success');
+      onToast?.('Copied! Paste it in your group chat.', 'success');
     } else {
       setManualCopy(message);
-      onToast?.('Clipboard blocked — copy the message manually below.', 'error');
+      onToast?.('Could not copy automatically — copy the message below.', 'error');
     }
   };
 
@@ -189,7 +189,7 @@ export default function GameOverCard({
 
     const clean = sanitizeNickname(nickname, NICKNAME_MAX_LENGTH);
     if (!clean) {
-      onToast?.('Type a nickname before joining the leaderboard.', 'error');
+      onToast?.('Enter a nickname first.', 'error');
       nicknameRef.current?.focus();
       return;
     }
@@ -210,7 +210,7 @@ export default function GameOverCard({
             id="gameover-title"
             className="text-[14px] font-extrabold uppercase leading-none tracking-[0.04em] sm:text-[15px]"
           >
-            Game Over // Cornered!
+            Game Over // Caught!
           </h2>
           {isNewBest ? (
             <span className="sticker shrink-0 -rotate-3 border-2 border-black bg-lime px-2 py-1 text-[9.5px] font-extrabold uppercase leading-none shadow-[2px_2px_0_#000]">
@@ -221,22 +221,21 @@ export default function GameOverCard({
 
         <div className="p-4 sm:p-5">
           <p className="text-[10px] font-extrabold uppercase leading-relaxed tracking-[0.08em]">
-            Cornered at {formatSeconds(result.time)} by{' '}
-            {speakerQuestion(result.fatalSpeaker)}:
+            Caught at {formatSeconds(result.time)} by {fatalSpeaker}:
           </p>
           <div className="relative mt-2 border-[3px] border-black bg-white p-3.5 shadow-[5px_5px_0_#000]">
             <p className="text-[15px] font-bold leading-snug sm:text-base">
               &ldquo;{result.fatalQuote}&rdquo;
             </p>
             <p className="mt-2 text-[9.5px] font-extrabold uppercase tracking-[0.1em] opacity-60">
-              {result.fatalSpeaker} ·{' '}
-              {result.lane === 'ground' ? 'Should have jumped' : 'Should have ducked'}
+              {fatalSpeaker} ·{' '}
+              {result.lane === 'ground' ? 'You should have jumped' : 'You should have ducked'}
             </p>
           </div>
 
           <div className="mt-4">
             <p className="text-[9.5px] font-extrabold uppercase tracking-[0.16em] opacity-65">
-              Your rank
+              Your title
             </p>
             <p className="mt-1 inline-block border-2 border-black bg-lime px-2 py-1 text-[16px] font-extrabold uppercase leading-tight shadow-[3px_3px_0_#000] sm:text-[18px]">
               {result.rankTitle}
@@ -246,7 +245,7 @@ export default function GameOverCard({
             </p>
             <p className="mt-2 border-l-[3px] border-crimson pl-2 text-[10.5px] font-bold leading-snug">
               <span className="mr-1 font-extrabold uppercase tracking-[0.12em] text-crimson">
-                Family verdict:
+                Family says:
               </span>
               {getGameOverRoast(result)}
             </p>
@@ -259,7 +258,7 @@ export default function GameOverCard({
               value={formatScore(result.score)}
               highlight={isNewBest}
             />
-            <StatCell label="Smashes" value={String(result.smashCount)} />
+            <StatCell label="Chai Saves" value={String(result.smashCount)} />
             <StatCell
               label="Best"
               value={formatScore(result.bestScore)}
@@ -273,7 +272,8 @@ export default function GameOverCard({
 
           {result.reachedCake ? (
             <p className="mt-3 border-2 border-black bg-lime px-2.5 py-2 text-[10px] font-extrabold uppercase leading-snug shadow-[2px_2px_0_#000]">
-              You reached the Plum Cake table! Overtime scores 2× — go again?
+              You reached the Rasgulla &amp; Plum Cake table! Overtime gives 2× points —
+              play again?
             </p>
           ) : null}
 
@@ -289,8 +289,8 @@ export default function GameOverCard({
           </Button>
           <p className="mt-2 text-center text-[9.5px] font-bold uppercase tracking-wide opacity-65">
             {armed
-              ? 'Press Space / Enter to restart'
-              : 'Give your relatives a second to gloat…'}
+              ? 'Press Space or Enter to restart'
+              : 'Wait a second…'}
           </p>
 
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -307,7 +307,7 @@ export default function GameOverCard({
               ) : (
                 <Download size={16} strokeWidth={3} />
               )}
-              {busy === 'download' ? 'Rendering…' : 'Download Scorecard'}
+              {busy === 'download' ? 'Preparing…' : 'Download Scorecard'}
             </Button>
             <Button
               type="button"
@@ -322,7 +322,7 @@ export default function GameOverCard({
               ) : (
                 <MessageCircle size={16} strokeWidth={3} />
               )}
-              {busy === 'copy' ? 'Copying…' : 'Challenge Group Chat'}
+              {busy === 'copy' ? 'Copying…' : 'Copy Challenge Text'}
             </Button>
           </div>
 
@@ -330,7 +330,7 @@ export default function GameOverCard({
             <div className="mt-2.5 border-[3px] border-black bg-white p-2.5 shadow-[4px_4px_0_#000]">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[9px] font-extrabold uppercase leading-tight tracking-wide text-crimson">
-                  Clipboard blocked — copy manually
+                  Copy failed — copy the text below
                 </p>
                 <Button type="button" variant="secondary" size="sm" onClick={selectManualCopy}>
                   Select All
@@ -341,7 +341,7 @@ export default function GameOverCard({
                 readOnly
                 rows={6}
                 value={manualCopy}
-                aria-label="Challenge message to copy manually"
+                aria-label="Challenge text to copy manually"
                 onFocus={(event) => event.currentTarget.select()}
                 className="mt-2 w-full resize-none border-2 border-black bg-paper p-2 font-mono text-[10px] font-medium leading-relaxed text-ink focus:outline-none"
               />
@@ -355,7 +355,7 @@ export default function GameOverCard({
                 Scorecard preview
               </p>
               <span className="border-2 border-black bg-white px-1.5 py-0.5 text-[8px] font-extrabold uppercase leading-none">
-                PNG @ 2×
+                PNG image
               </span>
             </div>
             <div className="border-[3px] border-black bg-white p-2 shadow-[4px_4px_0_#000]">
@@ -375,7 +375,7 @@ export default function GameOverCard({
                 htmlFor="leaderboard-nickname"
                 className="text-[9.5px] font-extrabold uppercase tracking-[0.16em] opacity-70"
               >
-                Leaderboard nickname
+                Nickname for leaderboard
               </label>
               <span className="shrink-0 border-2 border-black bg-paper px-1.5 py-0.5 text-[8px] font-extrabold uppercase leading-none">
                 Top 10
@@ -405,20 +405,20 @@ export default function GameOverCard({
                 {submitted ? (
                   <>
                     <Check size={16} strokeWidth={3} />
-                    Submitted
+                    Added!
                   </>
                 ) : (
                   <>
                     <Send size={15} strokeWidth={3} />
-                    Submit to Leaderboard
+                    Add to Leaderboard
                   </>
                 )}
               </Button>
             </div>
             <p className="mt-2 text-[9px] font-bold uppercase leading-relaxed tracking-wide opacity-65">
               {submitted
-                ? `On the board as ${submission.entry.name} — #${submission.rank} of ${submission.total}.`
-                : 'One submission per run. Saved on this device, seeds included.'}
+                ? `Added as ${submission.entry.name} — #${submission.rank} of ${submission.total}.`
+                : 'One score per run. Saved on this device and the leaderboard.'}
             </p>
           </form>
 

@@ -1,7 +1,6 @@
 import { forwardRef } from 'react';
 import { displayNickname, formatScore, formatSeconds } from '../lib/format.js';
 import { FONT_STACK } from '../game/constants.js';
-import { speakerQuestion } from '../game/quotes.js';
 
 export const SCORECARD_WIDTH = 360;
 
@@ -31,11 +30,11 @@ function TreeMark() {
 const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, ref) {
   const score = Math.max(0, Number(result?.score) || 0);
   const time = Math.max(0, Number(result?.time) || 0);
-  const rankTitle = result?.rankTitle || 'Trapped in the Corner';
+  const rankTitle = result?.rankTitle || 'Caught Early';
   const smashCount = Math.max(0, Math.round(Number(result?.smashCount) || 0));
   const reachedCake = Boolean(result?.reachedCake);
   const fatalQuote = result?.fatalQuote || 'Beta, look how much weight you gained!';
-  const fatalSpeaker = result?.fatalSpeaker || 'RELATIVE';
+  const fatalSpeaker = String(result?.fatalSpeaker || 'RELATIVE').toUpperCase();
   const lane = result?.lane;
   const safeName = displayNickname(nickname);
 
@@ -44,7 +43,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
       ? 'Should have jumped'
       : lane === 'overhead'
         ? 'Should have ducked'
-        : 'Cornered by small talk';
+        : 'Caught by small talk';
 
   return (
     <div
@@ -58,7 +57,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
           {/* Top strip */}
           <div className="flex items-center justify-between gap-2 bg-ink px-3 py-1.5 text-paper">
             <span className="text-[8px] font-extrabold uppercase leading-none tracking-[0.14em]">
-              Official Party Survival Scorecard
+              Party Survival Scorecard
             </span>
             <span className="border border-paper/70 px-1 py-[1px] text-[7.5px] font-extrabold uppercase leading-none">
               2026
@@ -70,7 +69,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
             <TreeMark />
             <div className="min-w-0">
               <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.16em]">
-                North Pole // Dodge the Relatives
+                North Pole // Survive the Relatives
               </p>
               <p className="mt-1.5 text-[18px] font-extrabold uppercase leading-none tracking-[-0.02em]">
                 Party Survival Report
@@ -82,11 +81,11 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
           </div>
 
           <div className="flex flex-col gap-2.5 p-3">
-            {/* Survivor + rank */}
+            {/* Player + chai saves */}
             <div className="flex items-end justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.16em] opacity-60">
-                  Survivor
+                  Player
                 </p>
                 <p className="mt-1 truncate text-[13px] font-extrabold uppercase leading-none">
                   {safeName}
@@ -94,7 +93,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.16em] opacity-60">
-                  Shield Smashes
+                  Chai Saves
                 </p>
                 <p className="mt-0.5 text-[18px] font-extrabold leading-none tabular-nums">
                   {smashCount}
@@ -104,7 +103,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
 
             <div className="border-2 border-black bg-lime px-2.5 py-2 shadow-[3px_3px_0_#000]">
               <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.16em] opacity-65">
-                Rank Title
+                Your Title
               </p>
               <p className="mt-1.5 text-[15px] font-extrabold uppercase leading-[1.05]">
                 {rankTitle}
@@ -115,7 +114,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
             <div className="grid grid-cols-2 gap-2">
               <div className="border-2 border-black bg-white px-2.5 py-2 shadow-[3px_3px_0_#000]">
                 <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.14em] opacity-60">
-                  Survival Time
+                  Time Survived
                 </p>
                 <p className="mt-1.5 text-[25px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">
                   {formatSeconds(time)}
@@ -123,7 +122,7 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
               </div>
               <div className="border-2 border-black bg-white px-2.5 py-2 shadow-[3px_3px_0_#000]">
                 <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.14em] opacity-60">
-                  Final Score
+                  Score
                 </p>
                 <p className="mt-1.5 text-[25px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">
                   {formatScore(score)}
@@ -131,21 +130,21 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
               </div>
             </div>
 
-            {/* Fatal question */}
+            {/* Caught-by question */}
             <div className="border-2 border-black bg-white px-2.5 py-2 shadow-[3px_3px_0_#000]">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[8px] font-extrabold uppercase leading-none tracking-[0.16em] text-crimson">
-                  Fatal Question
+                  Caught By
                 </p>
                 <span className="max-w-[62%] truncate border border-black bg-paper px-1.5 py-0.5 text-[7.5px] font-extrabold uppercase leading-none">
-                  {speakerQuestion(fatalSpeaker)}
+                  {fatalSpeaker}
                 </span>
               </div>
               <p className="mt-2 text-[12.5px] font-bold leading-snug">
                 &ldquo;{fatalQuote}&rdquo;
               </p>
               <p className="mt-2 text-[8px] font-extrabold uppercase leading-none tracking-[0.12em] opacity-55">
-                {laneHint} · {reachedCake ? 'Plum Cake reached' : 'Plum Cake denied'}
+                {laneHint} · {reachedCake ? 'Rasgulla & Plum Cake table reached' : 'Rasgulla & Plum Cake table missed'}
               </p>
             </div>
           </div>
@@ -154,10 +153,10 @@ const ScoreShareCard = forwardRef(function ScoreShareCard({ result, nickname }, 
           <div className="flex items-center justify-between gap-3 border-t-[3px] border-black bg-ink px-3 py-2.5 text-paper">
             <div className="min-w-0">
               <p className="text-[9.5px] font-extrabold uppercase leading-tight tracking-[0.04em]">
-                Think you can dodge better?
+                Can you survive longer?
               </p>
               <p className="mt-1 text-[8px] font-bold uppercase leading-none tracking-[0.08em] opacity-70">
-                Beat my score · Dodge the Relatives
+                Beat my score · Survive the Relatives
               </p>
             </div>
             <span className="shrink-0 rotate-[-2deg] border-2 border-black bg-crimson px-2 py-1.5 text-[9px] font-extrabold uppercase leading-none text-ink shadow-[2px_2px_0_#D4FF00]">

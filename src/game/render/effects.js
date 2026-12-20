@@ -121,7 +121,7 @@ function drawOvertimeBanner(ctx, engine, view, chatter = null) {
 
   // Subtitle.
   ctx.font = font(700, 10.5);
-  ctx.fillText('2× POINTS // PLUM CAKE IN SIGHT', x + W / 2, y + 69, W - 26);
+  ctx.fillText('2× POINTS // RASGULLA TABLE AHEAD', x + W / 2, y + 69, W - 26);
 
   // Corner sparkles.
   const tw = 0.5 + 0.5 * Math.sin(engine.clock * 10);
@@ -282,7 +282,7 @@ function drawChatterBanner(ctx, engine, view, chatter) {
   ctx.fillStyle = COLORS.paper;
   ctx.font = font(800, 7.5);
   ctx.textAlign = 'right';
-  ctx.fillText('FIXED FEED // NOT A HITBOX', x + w - 9, cy + 0.4);
+  ctx.fillText("JUST FOR FUN // CAN'T HURT YOU", x + w - 9, cy + 0.4);
   ctx.restore();
 
   // Full joke + speaker tag: `UNCLE // "Aage kya plan hai?"`.

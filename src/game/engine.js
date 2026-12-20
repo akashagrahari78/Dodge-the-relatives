@@ -691,7 +691,7 @@ export class GameEngine {
     this.particles.burst(burstX, burstY, obstacle.lane, 18);
     this.floatingBonuses.push({
       id: obstacle.id,
-      label: `SMASH! +${bonus}`,
+      label: `CHAI SAVE! +${bonus}`,
       x: clamp(burstX, 70, this.view.W - 70),
       y: Math.max(46, boxes.body.y + 4),
       age: 0,

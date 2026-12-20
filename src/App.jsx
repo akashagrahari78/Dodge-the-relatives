@@ -232,17 +232,17 @@ export default function App() {
         setLeaderboardVersion((version) => version + 1);
 
         const rankLabel = outcome.inTopTen
-          ? `you're #${outcome.rank} of ${outcome.total}`
-          : `saved at #${outcome.rank} overall`;
+          ? `you are #${outcome.rank} of ${outcome.total}`
+          : `you are #${outcome.rank} overall`;
         if (outcome.source === 'supabase') {
-          showToast(`Live leaderboard updated — ${rankLabel}.`, 'success');
+          showToast(`Score added to the global leaderboard — ${rankLabel}.`, 'success');
         } else {
-          showToast(`Saved to this device — ${rankLabel}.`, 'info');
+          showToast(`Score saved on this device — ${rankLabel}.`, 'info');
         }
       } catch (error) {
         console.error('[Leaderboard] submit failed', error);
         submittedRef.current = false;
-        showToast('Could not submit that run. Try again.', 'error');
+        showToast('Could not save your score. Try again.', 'error');
       }
     },
     [result, showToast],

@@ -12,21 +12,21 @@ export default function PauseOverlay({ onResume, onRestart }) {
       >
         <div className="flex items-center gap-2 border-b-[3px] border-black bg-lime px-3 py-2 text-[11px] font-extrabold uppercase tracking-[0.12em]">
           <Pause size={14} strokeWidth={3} />
-          Run Paused
+          Game Paused
         </div>
         <div className="p-4">
           <h2 id="pause-title" className="text-[22px] font-extrabold uppercase leading-[1.02]">
-            BRB — relatives are waiting.
+            Take a break — your relatives can wait.
           </h2>
           <p className="mt-2 text-[12px] font-medium leading-relaxed opacity-80">
-            They froze mid-question. Auto-pause kicks in whenever you switch tabs or blur
-            the window, so your run is safe. Resume when you are ready to face the aunties
-            again.
+            Everything is frozen for now. The game pauses automatically when you switch tabs
+            or leave the window, so your run is safe. Resume when you are ready to face the
+            relatives again.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             <Button type="button" autoFocus onClick={onResume} size="lg" className="w-full">
               <Play size={17} strokeWidth={3} />
-              Resume Run
+              Resume Game
             </Button>
             <Button
               type="button"
@@ -36,11 +36,11 @@ export default function PauseOverlay({ onResume, onRestart }) {
               className="w-full"
             >
               <RotateCcw size={16} strokeWidth={3} />
-              Restart Run
+              Restart Game
             </Button>
           </div>
           <p className="mt-3 text-center text-[9.5px] font-bold uppercase tracking-wide opacity-65">
-            Space / Enter / Esc to resume
+            Press Space, Enter or Esc to resume
           </p>
         </div>
       </section>

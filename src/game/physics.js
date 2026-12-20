@@ -386,21 +386,21 @@ export function requiredJumpOffsetForGround(bodyH) {
 }
 
 export function getRankTitle(seconds) {
-  if (seconds < 10) return 'Trapped in the Corner';
-  if (seconds < 20) return 'Polite Smile & Nod';
-  if (seconds < 30) return 'Kitchen Escape Artist';
-  return 'Certified Plum Cake Champion';
+  if (seconds < 10) return 'Caught Early';
+  if (seconds < 20) return 'Smiled and Nodded';
+  if (seconds < 30) return 'Almost at the Table';
+  return 'Party Survivor';
 }
 
 export function rankDescriptor(title) {
   switch (title) {
-    case 'Trapped in the Corner':
-      return 'Aunty spotted you before you could reach the snacks.';
-    case 'Polite Smile & Nod':
-      return 'You mastered the head-tilt. The relatives want more.';
-    case 'Kitchen Escape Artist':
-      return 'So close to the plum cake you could smell the icing.';
+    case 'Caught Early':
+      return 'Aunty caught you before you could reach the snacks.';
+    case 'Smiled and Nodded':
+      return 'You smiled and nodded your way through a few questions.';
+    case 'Almost at the Table':
+      return 'So close to the Rasgulla and cake, but the questions got you.';
     default:
-      return 'The plum cake is yours. The relatives remain undefeated.';
+      return 'You made it to the Rasgulla & Plum Cake table. The relatives are still not done!';
   }
 }
