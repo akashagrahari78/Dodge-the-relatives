@@ -226,7 +226,10 @@ function getChatterLayout(engine, view) {
   const h = CHATTER_HEADER_H + bodyH;
   const x = Math.round((view.W - w) / 2);
   const hudUnits = Math.max(0.5, Number(view.u) || 1);
-  const y = Math.round(Math.max(60, (getHudBottomCss(engine) + 10) / hudUnits));
+  const offsetY = Number(view.offsetY) || 0;
+  const y = Math.round(
+    Math.max(60, (getHudBottomCss(engine) + 10) / hudUnits - offsetY),
+  );
 
   return {
     x,

@@ -21,6 +21,7 @@ import {
   getPlayerBoxes,
   getRankTitle,
   levelAt,
+  minimumObstacleTimeGap,
   requiredGap,
   speedFor,
   stepJump,
@@ -124,8 +125,14 @@ export class GameEngine {
     if (this.canvas.width !== width) this.canvas.width = width;
     if (this.canvas.height !== height) this.canvas.height = height;
 
-    this.view = computeView(cssW, cssH);
-    const nextSpeed = speedFor(this.gameTime, this.view.playWidth, this.overtime);
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : cssW;
+    this.view = computeView(cssW, cssH, viewportWidth);
+    const nextSpeed = speedFor(
+      this.gameTime,
+      this.view.playWidth,
+      this.overtime,
+      this.view.mobile,
+    );
 
     // Preserve time-to-arrival for everything on screen so rotating the phone is never unfair.
     if (this.obstacles.length > 0 || this.pickups.length > 0) {
@@ -237,7 +244,7 @@ export class GameEngine {
 
     this.hitstop = 0;
     this.accumulator = 0;
-    this.speed = speedFor(0, this.view.playWidth, false);
+    this.speed = speedFor(0, this.view.playWidth, false, this.view.mobile);
 
     this.shakeMagnitude = 0;
     this.shakeTime = 0;
@@ -339,7 +346,7 @@ export class GameEngine {
       this.levelFlash = 1.5;
     }
 
-    this.speed = speedFor(this.gameTime, view.playWidth, this.overtime);
+    this.speed = speedFor(this.gameTime, view.playWidth, this.overtime, view.mobile);
     this.distance += this.speed * dt;
 
     this.scoreFloat += GAME.SCORE_PER_SECOND * this.multiplier * dt;
@@ -541,7 +548,14 @@ export class GameEngine {
       lane === 'ground' ? BUBBLE.GROUND_HEIGHTS[layout.lineCount] : BUBBLE.OVERHEAD_HEIGHT;
     const x = view.W + SPAWN.SPAWN_RIGHT_PAD;
     const arrival = this._projectedArrival(x, bodyW);
-    const gap = requiredGap(this.lastKind, this.lastLane, lane, this.gameTime, this.overtime);
+    const laneGap = requiredGap(this.lastKind, this.lastLane, lane, this.gameTime, this.overtime);
+    // Consecutive obstacles always keep one full jump arc + recovery buffer of
+    // horizontal distance (bigger on touch/mobile), even as speed ramps up.
+    const airTimeGap =
+      this.lastKind === 'obstacle'
+        ? minimumObstacleTimeGap(this.speed, view.mobile)
+        : 0;
+    const gap = Math.max(laneGap, airTimeGap);
 
     if (this.lastKind && arrival < this.lastArrival + gap) return false;
 
@@ -691,7 +705,7 @@ export class GameEngine {
   _enterOvertime() {
     this.overtime = true;
     this.multiplier = GAME.OVERTIME_MULT;
-    this.speed = speedFor(this.gameTime, this.view.playWidth, true);
+    this.speed = speedFor(this.gameTime, this.view.playWidth, true, this.view.mobile);
     this.bannerTime = 1.6;
     this.levelFlash = 0;
 

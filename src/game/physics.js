@@ -1,10 +1,12 @@
 import {
   BUBBLE,
   GAME,
+  MOBILE,
   PLAYER,
   POWERUP,
   SPAWN,
   VIEW,
+  WORLD,
 } from './constants.js';
 
 export function clamp(value, min, max) {
@@ -21,23 +23,40 @@ export function easeOutCubic(t) {
 }
 
 /* ------------------------------------------------------------------ */
-/* View + responsive design units                                      */
+/* View + fixed logical world                                          */
 /* ------------------------------------------------------------------ */
 
-export function unitScale(cssW, cssH) {
-  return clamp(
-    Math.min(cssW / VIEW.BASE_WIDTH, cssH / VIEW.BASE_HEIGHT),
-    VIEW.MIN_SCALE,
-    VIEW.MAX_SCALE,
-  );
+export function isMobileViewport(viewportWidth) {
+  return Number(viewportWidth) < MOBILE.BREAKPOINT_WIDTH;
 }
 
-export function computeView(cssW, cssH) {
+/** Pick the fixed logical world whose aspect ratio best fits the viewport. */
+export function worldFor(cssW, cssH) {
+  return cssW / cssH < 0.95 ? WORLD.TALL : WORLD.WIDE;
+}
+
+/** Uniform CSS-px-per-design-unit fit scale for a fixed logical world. */
+export function unitScale(cssW, cssH, world = worldFor(cssW, cssH)) {
+  return Math.min(cssW / world.WIDTH, cssH / world.HEIGHT);
+}
+
+/**
+ * Build the view for a viewport. Physics, spawning and scrolling all run inside
+ * one of the fixed WORLD resolutions (W x H in design units); the viewport only
+ * decides which fixed world and how it is uniformly scaled + centred inside the
+ * canvas. `offsetX`/`offsetY` are letterbox offsets in design units.
+ */
+export function computeView(cssW, cssH, viewportWidth = cssW) {
   const safeW = Math.max(1, Number(cssW) || 1);
   const safeH = Math.max(1, Number(cssH) || 1);
-  const u = unitScale(safeW, safeH);
-  const W = safeW / u;
-  const H = safeH / u;
+  const world = worldFor(safeW, safeH);
+  const W = world.WIDTH;
+  const H = world.HEIGHT;
+  const u = unitScale(safeW, safeH, world);
+  const offsetX = (safeW / u - W) / 2;
+  const offsetY = (safeH / u - H) / 2;
+  const mobile = isMobileViewport(viewportWidth ?? safeW);
+
   const groundY = H - clamp(H * VIEW.GROUND_FRACTION, VIEW.GROUND_MIN, VIEW.GROUND_MAX);
   const playerX = clamp(W * VIEW.PLAYER_X_FRACTION, VIEW.PLAYER_X_MIN, VIEW.PLAYER_X_MAX);
   const playWidth = Math.max(120, W - playerX - VIEW.RIGHT_MARGIN);
@@ -49,6 +68,9 @@ export function computeView(cssW, cssH) {
     cssH: safeH,
     W,
     H,
+    offsetX,
+    offsetY,
+    mobile,
     groundY,
     playerX,
     playWidth,
@@ -70,6 +92,18 @@ export function forgivingHitbox(visual) {
     y: visual.y + insetY,
     w: visual.w * GAME.HITBOX_SCALE,
     h: visual.h * GAME.HITBOX_SCALE,
+  };
+}
+
+/** Obstacle collision boxes are inset 12% per side (76% of the visual box). */
+export function forgivingObstacleHitbox(visual) {
+  const insetX = visual.w * GAME.OBSTACLE_HITBOX_INSET;
+  const insetY = visual.h * GAME.OBSTACLE_HITBOX_INSET;
+  return {
+    x: visual.x + insetX,
+    y: visual.y + insetY,
+    w: visual.w * GAME.OBSTACLE_HITBOX_SCALE,
+    h: visual.h * GAME.OBSTACLE_HITBOX_SCALE,
   };
 }
 
@@ -111,7 +145,7 @@ export function getObstacleBoxes(obstacle, view) {
     const body = { x, y: top, w: bodyW, h: bodyH };
     return {
       body,
-      hitbox: forgivingHitbox(body),
+      hitbox: forgivingObstacleHitbox(body),
       tail: {
         baseX: x + bodyW / 2,
         baseY: bottom - 1,
@@ -127,7 +161,7 @@ export function getObstacleBoxes(obstacle, view) {
   const body = { x, y: top, w: bodyW, h: bodyH };
   return {
     body,
-    hitbox: forgivingHitbox(body),
+    hitbox: forgivingObstacleHitbox(body),
     tail: {
       baseX: x + bodyW / 2,
       baseY: bottom - 1,
@@ -190,9 +224,10 @@ export function beginJump(player) {
 }
 
 /**
- * Advance vertical motion by dt. While airborne, holding duck applies 1.6x gravity;
- * releasing jump early clamps upward velocity to JUMP_CUT_VY. On landing, ducking
- * immediately reflects whether duck is still held.
+ * Advance vertical motion by dt. While airborne, holding duck immediately
+ * applies FAST_FALL_VELOCITY downward (and 1.6x gravity) so the player snaps
+ * down to slide under overhead obstacles; releasing jump early clamps upward
+ * velocity to JUMP_CUT_VY. On landing, ducking reflects whether duck is held.
  */
 export function stepJump(player, { jumpHeld = false, duckHeld = false } = {}, dt) {
   if (player.grounded) {
@@ -212,6 +247,9 @@ export function stepJump(player, { jumpHeld = false, duckHeld = false } = {}, dt
   let vy = player.vy;
   if (!jumpHeld && vy < -GAME.JUMP_CUT_VY) {
     vy = -GAME.JUMP_CUT_VY;
+  }
+  if (duckHeld && vy < GAME.FAST_FALL_VELOCITY) {
+    vy = GAME.FAST_FALL_VELOCITY;
   }
 
   const gravity = GAME.GRAVITY * (duckHeld ? GAME.FAST_FALL_MULT : 1);
@@ -270,17 +308,22 @@ export function traversalTimeAt(gameTime, overtime = false) {
 
 /** Minimum speed so the widest bubble + player hitbox cannot overlap for longer than MAX_OVERLAP_TIME. */
 export function overlapFloorSpeed() {
-  const widestHit = BUBBLE.MAX_WIDTH * GAME.HITBOX_SCALE;
+  const widestHit = BUBBLE.MAX_WIDTH * GAME.OBSTACLE_HITBOX_SCALE;
   return (widestHit + PLAYER.STAND_HIT_W) / SPAWN.MAX_OVERLAP_TIME;
 }
 
-export function speedFor(gameTime, playWidth, overtime = false) {
+/**
+ * Scroll speed in design units per second inside the fixed logical world.
+ * Mobile/touch viewports (window.innerWidth < 768) use ~10% gentler scaling.
+ */
+export function speedFor(gameTime, playWidth, overtime = false, mobile = false) {
   const progression = Math.max(1, playWidth) / traversalTimeAt(gameTime, overtime);
-  return Math.max(progression, overlapFloorSpeed());
+  const base = Math.max(progression, overlapFloorSpeed());
+  return base * (mobile ? MOBILE.SPEED_SCALE : 1);
 }
 
 export function overlapDurationFor(bubbleWidth, speed) {
-  return ((bubbleWidth * GAME.HITBOX_SCALE) + PLAYER.STAND_HIT_W) / Math.max(1, speed);
+  return ((bubbleWidth * GAME.OBSTACLE_HITBOX_SCALE) + PLAYER.STAND_HIT_W) / Math.max(1, speed);
 }
 
 export function gapScaleAt(gameTime, overtime = false) {
@@ -290,6 +333,24 @@ export function gapScaleAt(gameTime, overtime = false) {
   );
   if (overtime) scale *= SPAWN.GAP_OVERTIME_MULT;
   return scale;
+}
+
+/** Extra recovery room between consecutive obstacles; +25% on touch/mobile. */
+export function recoveryBufferFor(mobile = false) {
+  return SPAWN.RECOVERY_BUFFER * (mobile ? MOBILE.RECOVERY_BUFFER_MULT : 1);
+}
+
+/**
+ * Dynamic minimum horizontal distance between consecutive obstacles:
+ * (currentSpeed * totalJumpAirTime) + recoveryBuffer.
+ */
+export function minimumObstacleDistance(speed, mobile = false) {
+  return Math.max(0, Number(speed) || 0) * fullAirtime() + recoveryBufferFor(mobile);
+}
+
+/** Same minimum distance expressed as an arrival-time gap at the current speed. */
+export function minimumObstacleTimeGap(speed, mobile = false) {
+  return minimumObstacleDistance(speed, mobile) / Math.max(1, Number(speed) || 1);
 }
 
 /**
@@ -319,7 +380,8 @@ export function requiredGap(prevKind, prevLane, nextLane, gameTime, overtime = f
 /** Jump offset required for the player's hitbox bottom to clear a ground bubble of bodyH. */
 export function requiredJumpOffsetForGround(bodyH) {
   const bubbleHitboxTopAboveGround =
-    BUBBLE.GROUND_TAIL + bodyH * (GAME.HITBOX_SCALE + GAME.HITBOX_INSET);
+    BUBBLE.GROUND_TAIL +
+    bodyH * (GAME.OBSTACLE_HITBOX_SCALE + GAME.OBSTACLE_HITBOX_INSET);
   return bubbleHitboxTopAboveGround - PLAYER.STAND_H * GAME.HITBOX_INSET;
 }
 

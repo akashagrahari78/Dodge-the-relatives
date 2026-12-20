@@ -12,12 +12,18 @@ export const GAME = Object.freeze({
   JUMP_V0: 780,
   JUMP_CUT_VY: 450,
   FAST_FALL_MULT: 1.6,
+  FAST_FALL_VELOCITY: 1150,
   MAX_FALL_SPEED: 1400,
-  JUMP_BUFFER: 0.1,
+  JUMP_BUFFER: 0.12,
   COYOTE_TIME: 0.08,
 
+  // Player hitbox forgiveness (7.5% inset per side, 85% of the visual box).
   HITBOX_INSET: 0.075,
   HITBOX_SCALE: 0.85,
+  // Obstacle collision boxes are inset 12% per side (76% of the visual box)
+  // so near misses feel fair on touchscreens.
+  OBSTACLE_HITBOX_INSET: 0.12,
+  OBSTACLE_HITBOX_SCALE: 0.76,
 
   OVERTIME_AT: 30,
   OVERTIME_MULT: 2,
@@ -35,11 +41,26 @@ export const GAME = Object.freeze({
   SHAKE_SMASH_TIME: 0.18,
 });
 
+/**
+ * Fixed logical world resolutions. The simulation always runs at one of these
+ * resolutions (never raw viewport pixels) and the renderer scales the fixed world
+ * to fit the viewport uniformly with letterboxing where the aspect differs.
+ */
+export const WORLD = Object.freeze({
+  WIDE: Object.freeze({ WIDTH: 960, HEIGHT: 540 }),
+  TALL: Object.freeze({ WIDTH: 540, HEIGHT: 1080 }),
+});
+
+/** Mobile/touch pacing adjustments, keyed off viewport width < 768px. */
+export const MOBILE = Object.freeze({
+  BREAKPOINT_WIDTH: 768,
+  // ~10% gentler scroll progression on narrow/touch viewports.
+  SPEED_SCALE: 0.9,
+  // 25% larger recovery buffer between consecutive obstacles.
+  RECOVERY_BUFFER_MULT: 1.25,
+});
+
 export const VIEW = Object.freeze({
-  BASE_WIDTH: 440,
-  BASE_HEIGHT: 760,
-  MIN_SCALE: 0.62,
-  MAX_SCALE: 1.35,
   MAX_DPR: 2.5,
   GROUND_FRACTION: 0.18,
   GROUND_MIN: 96,
@@ -124,6 +145,10 @@ export const SPAWN = Object.freeze({
   GAP_OVERTIME_MULT: 0.8,
   GAP_MIN_SAME: 0.62,
   GAP_MIN_CROSS: 0.82,
+
+  // Extra horizontal breathing room (design units) added on top of a full
+  // jump's air-time distance to derive the minimum obstacle-to-obstacle gap.
+  RECOVERY_BUFFER: 96,
 });
 
 export const COLORS = Object.freeze({

@@ -2,15 +2,18 @@
  * Normalizes keyboard + multi-touch pointer gestures into gameplay intents.
  *
  * Keyboard: Space / ArrowUp / W = jump (hold for full height), ArrowDown / S = duck.
- * Touch canvas: quick tap = jump, press-and-hold = higher jump, swipe down = duck until release.
- * A short disambiguation window lets downward swipes become ducks without firing a jump first;
- * a slow swipe that started as a jump cancels that early jump and switches to ducking.
+ * Touch canvas: press fires an immediate jump on pointerdown (or touchstart fallback)
+ * with preventDefault — never click — and holding gives a higher jump. Dragging down
+ * converts that gesture to duck until release; a slow swipe that already started a
+ * jump sets swipeCancelJump so the engine can snap into a grounded duck. Early taps
+ * are buffered by GAME.JUMP_BUFFER in the engine so they fire the moment the player lands.
  */
 
 const JUMP_CODES = new Set(['Space', 'ArrowUp', 'KeyW']);
 const DUCK_CODES = new Set(['ArrowDown', 'KeyS']);
-const TAP_DISAMBIG_MS = 42;
 const MIN_JUMP_HOLD_MS = 95;
+// Browsers fire pointerdown + touchstart for the same finger; handle once, immediately.
+const TOUCH_DEDUP_MS = 80;
 
 const nowMs = () =>
   typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -34,14 +37,21 @@ export class InputController {
     this.virtualDuck = new Set();
     this.virtualJump = new Set();
 
-    /** @type {Map<number, {id:number,startX:number,startY:number,mode:'pending'|'jump'|'duck',timer:number|null,pointerType:string}>} */
+    /** @type {Map<number, {id:number,startX:number,startY:number,mode:'jump'|'duck',pointerType:string}>} */
     this.pointers = new Map();
     this.jumpPointers = new Set();
     this.duckPointers = new Set();
 
+    /** Touch-event fallback (used when touchstart arrives without a pointerdown). */
+    this.touches = new Map();
+    this.jumpTouches = new Set();
+    this.duckTouches = new Set();
+
     this.jumpPressed = false;
     this.jumpHoldUntil = 0;
     this.swipeCancelJump = false;
+    this.lastTouchPointerAt = -Infinity;
+    this.lastTouchStartAt = -Infinity;
 
     this._onKeyDown = this._onKeyDown.bind(this);
     this._onKeyUp = this._onKeyUp.bind(this);
@@ -50,6 +60,10 @@ export class InputController {
     this._onPointerUp = this._onPointerUp.bind(this);
     this._onPointerCancel = this._onPointerCancel.bind(this);
     this._onLostCapture = this._onLostCapture.bind(this);
+    this._onTouchStart = this._onTouchStart.bind(this);
+    this._onTouchMove = this._onTouchMove.bind(this);
+    this._onTouchEnd = this._onTouchEnd.bind(this);
+    this._onTouchCancel = this._onTouchCancel.bind(this);
     this._onContextMenu = this._onContextMenu.bind(this);
     this._onWindowBlur = this._onWindowBlur.bind(this);
   }
@@ -69,6 +83,10 @@ export class InputController {
     canvas.addEventListener('pointerdown', this._onPointerDown, { passive: false });
     canvas.addEventListener('lostpointercapture', this._onLostCapture);
     canvas.addEventListener('contextmenu', this._onContextMenu);
+    canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', this._onTouchCancel, { passive: false });
 
     // Belt-and-suspenders for mobile browsers: CSS already sets touch-action:none.
     canvas.style.touchAction = 'none';
@@ -88,6 +106,10 @@ export class InputController {
       canvas.removeEventListener('pointerdown', this._onPointerDown);
       canvas.removeEventListener('lostpointercapture', this._onLostCapture);
       canvas.removeEventListener('contextmenu', this._onContextMenu);
+      canvas.removeEventListener('touchstart', this._onTouchStart);
+      canvas.removeEventListener('touchmove', this._onTouchMove);
+      canvas.removeEventListener('touchend', this._onTouchEnd);
+      canvas.removeEventListener('touchcancel', this._onTouchCancel);
     }
     this.reset();
     this.canvas = null;
@@ -107,16 +129,18 @@ export class InputController {
     this.virtualDuck.clear();
     this.virtualJump.clear();
 
-    for (const pointer of this.pointers.values()) {
-      if (pointer.timer !== null) clearTimeout(pointer.timer);
-    }
     this.pointers.clear();
     this.jumpPointers.clear();
     this.duckPointers.clear();
+    this.touches.clear();
+    this.jumpTouches.clear();
+    this.duckTouches.clear();
 
     this.jumpPressed = false;
     this.jumpHoldUntil = 0;
     this.swipeCancelJump = false;
+    this.lastTouchPointerAt = -Infinity;
+    this.lastTouchStartAt = -Infinity;
   }
 
   /* --------------------------- intents --------------------------- */
@@ -136,6 +160,7 @@ export class InputController {
   isJumpHeld() {
     return (
       this.jumpPointers.size > 0 ||
+      this.jumpTouches.size > 0 ||
       this.jumpKeys.size > 0 ||
       this.virtualJump.size > 0 ||
       nowMs() < this.jumpHoldUntil
@@ -146,11 +171,12 @@ export class InputController {
     return (
       this.duckKeys.size > 0 ||
       this.duckPointers.size > 0 ||
+      this.duckTouches.size > 0 ||
       this.virtualDuck.size > 0
     );
   }
 
-  /** Future HUD [DUCK ↓] thumb button can hold a virtual duck source. */
+  /** HUD [DUCK ↓] thumb button holds a virtual duck source (set on pointerdown). */
   setVirtualDuck(sourceId, held) {
     if (held) this.virtualDuck.add(sourceId);
     else this.virtualDuck.delete(sourceId);
@@ -183,11 +209,18 @@ export class InputController {
     return Math.max(14, 0.025 * height);
   }
 
-  _promoteToJump(pointer) {
-    if (pointer.mode !== 'pending') return;
-    pointer.mode = 'jump';
-    this.jumpPointers.add(pointer.id);
-    this._triggerJumpPress();
+  _isDownSwipe(x, y, startX, startY) {
+    const dy = y - startY;
+    const dx = x - startX;
+    return dy > this._swipeThreshold() && dy > Math.abs(dx) * 1.2;
+  }
+
+  _convertToDuck(record, jumpSet) {
+    if (record.mode === 'jump') {
+      jumpSet.delete(record.id);
+      this.swipeCancelJump = true;
+    }
+    record.mode = 'duck';
   }
 
   _onKeyDown(event) {
@@ -227,6 +260,14 @@ export class InputController {
 
     event.preventDefault();
 
+    const isTouch = event.pointerType === 'touch';
+    if (isTouch) {
+      const t = nowMs();
+      // Touchstart fallback already handled this press.
+      if (t - this.lastTouchStartAt < TOUCH_DEDUP_MS) return;
+      this.lastTouchPointerAt = t;
+    }
+
     try {
       this.canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -237,23 +278,13 @@ export class InputController {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      mode: 'pending',
-      timer: null,
+      mode: 'jump',
       pointerType: event.pointerType || 'mouse',
     };
     this.pointers.set(event.pointerId, pointer);
-
-    if (pointer.pointerType === 'mouse') {
-      // Mouse users click to jump; dragging down while held still converts to duck.
-      this._promoteToJump(pointer);
-    } else {
-      pointer.timer = setTimeout(() => {
-        pointer.timer = null;
-        if (this.enabled && this.pointers.get(pointer.id) === pointer && pointer.mode === 'pending') {
-          this._promoteToJump(pointer);
-        }
-      }, TAP_DISAMBIG_MS);
-    }
+    this.jumpPointers.add(event.pointerId);
+    // Fire immediately on press — no click, no disambiguation delay.
+    this._triggerJumpPress();
   }
 
   _onPointerMove(event) {
@@ -261,37 +292,16 @@ export class InputController {
     const pointer = this.pointers.get(event.pointerId);
     if (!pointer || pointer.mode === 'duck') return;
 
-    const dy = event.clientY - pointer.startY;
-    const dx = event.clientX - pointer.startX;
-    if (dy > this._swipeThreshold() && dy > Math.abs(dx) * 1.2) {
-      if (pointer.timer !== null) {
-        clearTimeout(pointer.timer);
-        pointer.timer = null;
-      }
-      if (pointer.mode === 'jump') {
-        this.jumpPointers.delete(pointer.id);
-        this.swipeCancelJump = true;
-      }
-      pointer.mode = 'duck';
+    if (this._isDownSwipe(event.clientX, event.clientY, pointer.startX, pointer.startY)) {
+      this._convertToDuck(pointer, this.jumpPointers);
       this.duckPointers.add(pointer.id);
       event.preventDefault();
     }
   }
 
-  _endPointer(event, allowTapJump) {
+  _endPointer(event) {
     const pointer = this.pointers.get(event.pointerId);
     if (!pointer) return;
-
-    if (pointer.timer !== null) {
-      clearTimeout(pointer.timer);
-      pointer.timer = null;
-    }
-
-    if (allowTapJump && pointer.mode === 'pending') {
-      // Fast tap released before the disambiguation timer: fire a jump with minimum hold.
-      this._triggerJumpPress();
-    }
-
     this.jumpPointers.delete(pointer.id);
     this.duckPointers.delete(pointer.id);
     this.pointers.delete(pointer.id);
@@ -299,17 +309,78 @@ export class InputController {
 
   _onPointerUp(event) {
     if (!this.enabled) return;
-    this._endPointer(event, true);
+    this._endPointer(event);
   }
 
   _onPointerCancel(event) {
-    this._endPointer(event, false);
+    this._endPointer(event);
   }
 
   _onLostCapture(event) {
     if (this.pointers.has(event.pointerId)) {
-      this._endPointer(event, false);
+      this._endPointer(event);
     }
+  }
+
+  /* -------------------- touch-event fallback -------------------- */
+
+  _onTouchStart(event) {
+    if (!this.enabled || !this.canvas) return;
+    event.preventDefault();
+
+    const t = nowMs();
+    // A pointerdown already created the gesture record for this finger.
+    if (t - this.lastTouchPointerAt < TOUCH_DEDUP_MS) return;
+    this.lastTouchStartAt = t;
+
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i += 1) {
+      const touch = changed[i];
+      if (this.touches.has(touch.identifier)) continue;
+      const record = {
+        id: touch.identifier,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        mode: 'jump',
+      };
+      this.touches.set(touch.identifier, record);
+      this.jumpTouches.add(touch.identifier);
+      this._triggerJumpPress();
+    }
+  }
+
+  _onTouchMove(event) {
+    if (!this.enabled) return;
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i += 1) {
+      const touch = changed[i];
+      const record = this.touches.get(touch.identifier);
+      if (!record || record.mode === 'duck') continue;
+      if (this._isDownSwipe(touch.clientX, touch.clientY, record.startX, record.startY)) {
+        this._convertToDuck(record, this.jumpTouches);
+        this.duckTouches.add(touch.identifier);
+      }
+    }
+    event.preventDefault();
+  }
+
+  _endTouches(event) {
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i += 1) {
+      const id = changed[i].identifier;
+      this.jumpTouches.delete(id);
+      this.duckTouches.delete(id);
+      this.touches.delete(id);
+    }
+  }
+
+  _onTouchEnd(event) {
+    event.preventDefault();
+    this._endTouches(event);
+  }
+
+  _onTouchCancel(event) {
+    this._endTouches(event);
   }
 
   _onContextMenu(event) {
@@ -320,3 +391,5 @@ export class InputController {
     this.reset();
   }
 }
+
+export default InputController;
