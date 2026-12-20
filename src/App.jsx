@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import GameCanvas from './components/GameCanvas.jsx';
 import HUD from './components/HUD.jsx';
 import StartModal from './components/StartModal.jsx';
@@ -307,52 +309,56 @@ export default function App() {
   const hudVisible = phase === 'playing' || phase === 'paused' || phase === 'dying';
 
   return (
-    <main className="relative h-[100dvh] w-full overflow-hidden bg-paper font-mono text-ink">
-      <GameCanvas ref={gameRef} callbacks={callbacks} />
+    <>
+      <main className="relative h-[100dvh] w-full overflow-hidden bg-paper font-mono text-ink">
+        <GameCanvas ref={gameRef} callbacks={callbacks} />
 
-      <HUD
-        ref={hudRef}
-        visible={hudVisible}
-        bestScore={best.bestScore}
-        muted={muted}
-        onToggleMute={toggleMute}
-        onPause={pauseFromHud}
-      />
-
-      {phase === 'playing' ? (
-        <TouchControls onDuckStart={handleDuckStart} onDuckEnd={handleDuckEnd} />
-      ) : null}
-
-      {phase === 'idle' ? (
-        <StartModal best={best} onStart={startRun} onOpenLeaderboard={openLeaderboard} />
-      ) : null}
-
-      {phase === 'paused' ? (
-        <PauseOverlay onResume={resumeRun} onRestart={startRun} />
-      ) : null}
-
-      {phase === 'gameover' && result ? (
-        <GameOverCard
-          result={result}
-          armed={armed}
-          nickname={nickname}
-          onNicknameChange={setNickname}
-          onSubmitScore={handleSubmitScore}
-          submission={submission}
-          onPlayAgain={startRun}
-          onOpenLeaderboard={openLeaderboard}
-          onToast={showToast}
+        <HUD
+          ref={hudRef}
+          visible={hudVisible}
+          bestScore={best.bestScore}
+          muted={muted}
+          onToggleMute={toggleMute}
+          onPause={pauseFromHud}
         />
-      ) : null}
 
-      <LeaderboardModal
-        open={leaderboardOpen}
-        onOpenChange={setLeaderboardOpen}
-        refreshKey={leaderboardVersion}
-        highlightId={submission?.entry?.id ?? null}
-      />
+        {phase === 'playing' ? (
+          <TouchControls onDuckStart={handleDuckStart} onDuckEnd={handleDuckEnd} />
+        ) : null}
 
-      <Toast toast={toast} onDismiss={dismissToast} />
-    </main>
+        {phase === 'idle' ? (
+          <StartModal best={best} onStart={startRun} onOpenLeaderboard={openLeaderboard} />
+        ) : null}
+
+        {phase === 'paused' ? (
+          <PauseOverlay onResume={resumeRun} onRestart={startRun} />
+        ) : null}
+
+        {phase === 'gameover' && result ? (
+          <GameOverCard
+            result={result}
+            armed={armed}
+            nickname={nickname}
+            onNicknameChange={setNickname}
+            onSubmitScore={handleSubmitScore}
+            submission={submission}
+            onPlayAgain={startRun}
+            onOpenLeaderboard={openLeaderboard}
+            onToast={showToast}
+          />
+        ) : null}
+
+        <LeaderboardModal
+          open={leaderboardOpen}
+          onOpenChange={setLeaderboardOpen}
+          refreshKey={leaderboardVersion}
+          highlightId={submission?.entry?.id ?? null}
+        />
+
+        <Toast toast={toast} onDismiss={dismissToast} />
+      </main>
+      <Analytics />
+      <SpeedInsights />
+    </>
   );
 }
